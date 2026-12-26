@@ -32,11 +32,9 @@ a.download{display:block;background:#22c55e;color:#fff;padding:14px;margin:10px 
 <div id="results"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.11.0/dist/ffmpeg.min.js"></script>
 <script>
-const { FFmpeg } = FFmpegWASM;
-const { fetchFile, toBlobURL } = FFmpegUtil;
+const { createFFmpeg, fetchFile } = FFmpeg;
 let ffmpeg = null;
 let lastLogs = [];
 const statusBox = document.getElementById('status');
@@ -46,23 +44,21 @@ function log(msg){ statusBox.textContent = msg; }
 
 async function loadFFmpeg(){
   if(ffmpeg) return ffmpeg;
-  log('Converter तैयार हो रहा है...\nInternet चालू रखो।');
-  const ff = new FFmpeg();
-  ff.on('log', ({message})=>{
-    lastLogs.push(message);
-    if(lastLogs.length > 15) lastLogs.shift();
-  });
-  ff.on('progress', ({progress})=>{
-    if(progress > 0 && progress <= 1){
-      log('Convert हो रहा है: ' + Math.round(progress*100) + '%\nPage बंद मत करो।');
+  log('Converter तैयार हो रहा है...\nInternet चालू रखो, थोड़ा समय लगेगा।');
+  const ff = createFFmpeg({
+    log: true,
+    corePath: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.11.0/dist/ffmpeg-core.js',
+    logger: ({message})=>{
+      lastLogs.push(message);
+      if(lastLogs.length > 15) lastLogs.shift();
+    },
+    progress: ({ratio})=>{
+      if(ratio > 0 && ratio <= 1){
+        log('Convert हो रहा है: ' + Math.round(ratio*100) + '%\nPage बंद मत करो।');
+      }
     }
   });
-  const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
-  await ff.load({
-    coreURL: base + '/ffmpeg-core.js',
-    wasmURL: base + '/ffmpeg-core.wasm',
-    classWorkerURL: await toBlobURL('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js', 'text/javascript')
-  });
+  await ff.load();
   ffmpeg = ff;
   return ffmpeg;
 }
@@ -81,13 +77,13 @@ startBtn.onclick = async () => {
       const inName = 'input' + i + '.' + ext;
       const outName = file.name.replace(/\.[^.]+$/, '') + '_HD.mp4';
       log((i+1) + '/' + files.length + ' Convert हो रहा है:\n' + file.name);
-      await ff.writeFile(inName, await fetchFile(file));
+      ff.FS('writeFile', inName, await fetchFile(file));
       let scale = (h === '0')
         ? 'scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos'
         : 'scale=-2:' + h + ':flags=lanczos';
       const vf = scale + ',hqdn3d=1.5:1.5:6:6,unsharp=5:5:0.8:3:3:0.4,eq=contrast=1.05:saturation=1.15,fps=30';
       lastLogs = [];
-      const code = await ff.exec([
+      await ff.run(
         '-i', inName,
         '-map', '0:v:0',
         '-map', '0:a:0?',
@@ -101,9 +97,8 @@ startBtn.onclick = async () => {
         '-ar', '48000',
         '-movflags', '+faststart',
         '-y', 'output.mp4'
-      ]);
-      if(code !== 0) throw new Error('Code ' + code + '\n' + lastLogs.join('\n'));
-      const data = await ff.readFile('output.mp4');
+      );
+      const data = ff.FS('readFile', 'output.mp4');
       const blob = new Blob([data.buffer], {type:'video/mp4'});
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -112,8 +107,8 @@ startBtn.onclick = async () => {
       a.download = outName;
       a.textContent = '⬇ Download: ' + outName;
       results.appendChild(a);
-      await ff.deleteFile(inName);
-      await ff.deleteFile('output.mp4');
+      ff.FS('unlink', inName);
+      ff.FS('unlink', 'output.mp4');
     }
     log('✅ हो गया! नीचे हरे बटन से Download करो।');
   }catch(e){
