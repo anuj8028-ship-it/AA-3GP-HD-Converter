@@ -23,9 +23,9 @@ a.download{display:block;background:#22c55e;color:#fff;padding:14px;margin:10px 
 <p class="small">3GP Video को साफ MP4 HD में बदलो</p>
 <input type="file" id="files" accept="video/*,.3gp,.3gpp" multiple>
 <select id="quality">
+<option value="480">480p - जल्दी होगा</option>
 <option value="720">HD 720p - सबसे अच्छी Quality</option>
 <option value="1080">Full HD 1080p - बहुत बड़ी File, धीरे होगा</option>
-<option value="480">480p - जल्दी होगा</option>
 <option value="0">Original Size - सिर्फ साफ करके MP4</option>
 </select>
 <button id="start">▶ Convert शुरू करो</button>
@@ -38,10 +38,12 @@ a.download{display:block;background:#22c55e;color:#fff;padding:14px;margin:10px 
 const { createFFmpeg, fetchFile } = FFmpeg;
 let ffmpeg = null;
 let lastLogs = [];
+let startTime = 0;
 const statusBox = document.getElementById('status');
 const results = document.getElementById('results');
 const startBtn = document.getElementById('start');
 function log(msg){ statusBox.textContent = msg; }
+function secs(){ return Math.round((Date.now() - startTime) / 1000); }
 
 async function loadFFmpeg(){
   if(ffmpeg) return ffmpeg;
@@ -52,10 +54,13 @@ async function loadFFmpeg(){
     logger: ({message})=>{
       lastLogs.push(message);
       if(lastLogs.length > 15) lastLogs.shift();
+      if(message.indexOf('frame=') === 0){
+        log('Convert चल रहा है, ' + secs() + ' second हो गए\n' + message + '\nPage बंद मत करो।');
+      }
     },
     progress: ({ratio})=>{
       if(ratio > 0 && ratio <= 1){
-        log('Convert हो रहा है: ' + Math.round(ratio*100) + '%\nPage बंद मत करो।');
+        log('Convert हो रहा है: ' + Math.round(ratio*100) + '%\n' + secs() + ' second हो गए, Page बंद मत करो।');
       }
     }
   });
@@ -69,6 +74,7 @@ startBtn.onclick = async () => {
   if(!files.length){ alert('पहले Video चुनो'); return; }
   startBtn.disabled = true;
   results.innerHTML = '';
+  startTime = Date.now();
   try{
     const ff = await loadFFmpeg();
     const h = document.getElementById('quality').value;
@@ -80,9 +86,9 @@ startBtn.onclick = async () => {
       log((i+1) + '/' + files.length + ' Convert हो रहा है:\n' + file.name);
       ff.FS('writeFile', inName, await fetchFile(file));
       let scale = (h === '0')
-        ? 'scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos'
-        : 'scale=-2:' + h + ':flags=lanczos';
-      const vf = scale + ',hqdn3d=1.5:1.5:6:6,unsharp=5:5:0.8:3:3:0.4,eq=contrast=1.05:saturation=1.15,fps=30';
+        ? 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
+        : 'scale=-2:' + h;
+      const vf = scale + ',eq=contrast=1.05:saturation=1.15';
       lastLogs = [];
       await ff.run(
         '-i', inName,
@@ -90,12 +96,12 @@ startBtn.onclick = async () => {
         '-map', '0:a:0?',
         '-vf', vf,
         '-c:v', 'libx264',
-        '-preset', 'veryfast',
-        '-crf', '18',
+        '-preset', 'ultrafast',
+        '-crf', '22',
         '-pix_fmt', 'yuv420p',
         '-c:a', 'aac',
-        '-b:a', '192k',
-        '-ar', '48000',
+        '-b:a', '128k',
+        '-ar', '44100',
         '-movflags', '+faststart',
         '-y', 'output.mp4'
       );
@@ -111,7 +117,7 @@ startBtn.onclick = async () => {
       ff.FS('unlink', inName);
       ff.FS('unlink', 'output.mp4');
     }
-    log('✅ हो गया! नीचे हरे बटन से Download करो।');
+    log('✅ हो गया! कुल ' + secs() + ' second लगे।\nनीचे हरे बटन से Download करो।');
   }catch(e){
     ffmpeg = null;
     log('❌ गलती हुई:\n' + (e && e.message ? e.message : e) + '\n' + lastLogs.join('\n'));
