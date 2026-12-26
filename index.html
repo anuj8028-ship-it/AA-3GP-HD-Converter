@@ -39,7 +39,6 @@ const { FFmpeg } = FFmpegWASM;
 const { fetchFile, toBlobURL } = FFmpegUtil;
 let ffmpeg = null;
 let lastLogs = [];
-
 const statusBox = document.getElementById('status');
 const results = document.getElementById('results');
 const startBtn = document.getElementById('start');
@@ -60,8 +59,8 @@ async function loadFFmpeg(){
   });
   const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
   await ff.load({
-    coreURL: await toBlobURL(base + '/ffmpeg-core.js', 'text/javascript'),
-    wasmURL: await toBlobURL(base + '/ffmpeg-core.wasm', 'application/wasm'),
+    coreURL: base + '/ffmpeg-core.js',
+    wasmURL: base + '/ffmpeg-core.wasm',
     classWorkerURL: await toBlobURL('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js', 'text/javascript')
   });
   ffmpeg = ff;
@@ -103,9 +102,7 @@ startBtn.onclick = async () => {
         '-movflags', '+faststart',
         '-y', 'output.mp4'
       ]);
-      if(code !== 0){
-        throw new Error('Code ' + code + '\n' + lastLogs.join('\n'));
-      }
+      if(code !== 0) throw new Error('Code ' + code + '\n' + lastLogs.join('\n'));
       const data = await ff.readFile('output.mp4');
       const blob = new Blob([data.buffer], {type:'video/mp4'});
       const url = URL.createObjectURL(blob);
